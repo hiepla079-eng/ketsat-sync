@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Control - KS Sync</title>
+  <style>
+    :root { --bg:#0f172a; --card:#1e293b; --line:#334155; --text:#f8fafc; --muted:#94a3b8; --ok:#22c55e; --warn:#f59e0b; --bad:#ef4444; --accent:#38bdf8; }
+    * { box-sizing:border-box; font-family:system-ui,-apple-system,sans-serif; }
+    body { margin:0; background:var(--bg); color:var(--text); padding:14px; }
+    .wrap { max-width:960px; margin:0 auto; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:12px; }
+    .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; justify-content:space-between; }
+    input, select, button { border-radius:8px; border:1px solid var(--line); padding:8px 10px; font-size:14px; }
+    input, select { background:#0f172a; color:var(--text); }
+    button { cursor:pointer; font-weight:600; background:var(--accent); color:#0f172a; border:none; }
+    button.ghost { background:#334155; color:var(--text); }
+    button.ok { background:var(--ok); color:#052e16; }
+    button.bad { background:var(--bad); color:#fff; }
+    table { width:100%; border-collapse:collapse; font-size:13px; }
+    th, td { border-bottom:1px solid var(--line); padding:8px 6px; text-align:left; vertical-align:top; }
+    .badge { padding:2px 7px; border-radius:999px; font-size:12px; background:#334155; }
+    .muted { color:var(--muted); font-size:12px; }
+    .hidden { display:none; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div id="lockBox" class="card">
+    <h2 style="margin:0 0 8px;">Đăng nhập Admin</h2>
+    <div class="muted" style="margin-bottom:10px;">Nhập mã PIN để mở bảng điều khiển đồng bộ Firebase.</div>
+    <div class="row" style="justify-content:flex-start;">
+      <input id="pinInput" type="password" inputmode="numeric" placeholder="PIN (mặc định 2026)" />
+      <button id="unlockBtn">Mở khóa</button>
+    </div>
+    <div id="pinMsg" class="muted" style="color:#fda4af;margin-top:8px;"></div>
+  </div>
+
+  <div id="appBox" class="hidden">
+    <div class="card row">
+      <div>
+        <h2 style="margin:0;">Admin Control</h2>
+        <div id="syncStatus" class="muted">Đang kết nối Firebase...</div>
+      </div>
+      <div class="row">
+        <button class="ghost" id="refreshBtn">Pull ngay</button>
+        <button class="ghost" id="lockBtn">Khóa</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin:0 0 8px;">Người chơi &amp; Chỉnh số dư / Tỉ lệ</h3>
+      <div style="overflow:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Tài khoản</th>
+              <th>IP</th>
+              <th>Số dư (VNĐ)</th>
+              <th>Chế độ thắng</th>
+              <th>Thao tác</th>
+            </tr>
+          </thead>
+          <tbody id="usersBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin:0 0 8px;">Đơn nạp tiền (Tối thiểu 20k)</h3>
+      <div style="overflow:auto;">
+        <table>
+          <thead><tr><th>User</th><th>Số tiền</th><th>Trạng thái</th><th>Duyệt</th></tr></thead>
+          <tbody id="depositsBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin:0 0 8px;">Đơn rút tiền (Tối thiểu 100k)</h3>
+      <div style="overflow:auto;">
+        <table>
+          <thead><tr><th>User</th><th>Số tiền</th><th>STK / Ngân hàng</th><th>Trạng thái</th><th>Duyệt</th></tr></thead>
+          <tbody id="withdrawsBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const CLOUD_URL = 'https://ketsat-sync-4d740-default-rtdb.asia-southeast1.firebasedatabase.app/ks_nh_v6.json';
+  const DB_KEY = 'ks_nh_v6_local';
+  const ADMIN_PIN = '2026';
+
+  let bc = null;
+  try { bc = new BroadcastChannel('ks_nh_v6_channel'); } catch {}
+
+  function readStorage(k) {
+    try { return localStorage.getItem(k); } catch { return null; }
+  }
+  function writeStorage(k, v) {
+    try { localStorage.setItem(k, v); } catch {}
+  }
+
+  let memoryDB = { users: {}, deposits: [], withdraws: [], claimedIps: [], adminIps: [] };
+  try {
+    const raw = readStorage(DB_KEY);
+    if (raw) {
+      const p = JSON.parse(raw);
+      memoryDB = {
+        users: p.users || {},
+        deposits: Array.isArray(p.deposits) ? p.deposits : [],
+        withdraws: Array.isArray(p.withdraws) ? p.withdraws : [],
+        claimedIps: Array.isArray(p.claimedIps) ? p.claimedIps : [],
+        adminIps: Array.isArray(p.adminIps) ? p.adminIps : []
+      };
+    }
+  } catch {}
+
+  function setStatus(txt, color) {
+    const el = document.getElementById('syncStatus');
+    if (!el) return;
+    el.textContent = txt;
+    el.style.color = color || '#94a3b8';
+  }
+
+  async function saveDB(d) {
+    memoryDB = {
+      users: d.users || {},
+      deposits: Array.isArray(d.deposits) ? d.deposits : [],
+      withdraws: Array.isArray(d.withdraws) ? d.withdraws : [],
+      claimedIps: Array.isArray(d.claimedIps) ? d.claimedIps : [],
+      adminIps: Array.isArray(d.adminIps) ? d.adminIps : []
+    };
+    writeStorage(DB_KEY, JSON.stringify(memoryDB));
+    if (bc) {
+      try { bc.postMessage({ type: 'db_updated', db: memoryDB }); } catch {}
+    }
+    try {
+      const r = await fetch(CLOUD_URL, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(memoryDB)
+      });
+      if (r.ok) {
+        setStatus('Đã lưu & đồng bộ Cloud lúc ' + new Date().toLocaleTimeString('vi-VN'), '#4ade80');
+      } else {
+        setStatus('Lỗi ghi Cloud: HTTP ' + r.status, '#f87171');
+      }
+    } catch {
+      setStatus('Mất kết nối Cloud (đã lưu tạm local)', '#fbbf24');
+    }
+  }
+
+  async function pullCloudDB() {
+    try {
+      const r = await fetch(CLOUD_URL, { cache: 'no-store' });
+      if (!r.ok) {
+        setStatus('Lỗi đọc Cloud: HTTP ' + r.status, '#f87171');
+        return;
+      }
+      const data = await r.json();
+      if (data && typeof data === 'object') {
+        memoryDB = {
+          users: data.users || {},
+          deposits: Array.isArray(data.deposits) ? data.deposits : [],
+          withdraws: Array.isArray(data.withdraws) ? data.withdraws : [],
+          claimedIps: Array.isArray(data.claimedIps) ? data.claimedIps : [],
+          adminIps: Array.isArray(data.adminIps) ? data.adminIps : []
+        };
+        writeStorage(DB_KEY, JSON.stringify(memoryDB));
+        setStatus('Đồng bộ Cloud OK lúc ' + new Date().toLocaleTimeString('vi-VN'), '#4ade80');
+        render();
+      } else {
+        setStatus('Cloud đang trống (chờ dữ liệu đầu tiên)', '#94a3b8');
+      }
+    } catch {
+      setStatus('Không thể kéo dữ liệu từ Cloud', '#fbbf24');
+    }
+  }
+
+  function esc(s) {
+    return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+  }
+
+  function render() {
+    if (document.getElementById('appBox').classList.contains('hidden')) return;
+
+    const users = memoryDB.users || {};
+    const userKeys = Object.keys(users);
+    document.getElementById('usersBody').innerHTML = userKeys.length ? userKeys.map(u => {
+      const info = users[u] || {};
+      const bal = Number(info.balance || 0);
+      const mode = info.forceMode || 'normal';
+      return `
+        <tr>
+          <td><b>${esc(u)}</b></td>
+          <td class="muted">${esc(info.ip || '-')}</td>
+          <td><input id="bal_${esc(u)}" type="number" value="${bal}" style="width:120px;" /></td>
+          <td>
+            <select id="mode_${esc(u)}">
+              <option value="normal" ${mode === 'normal' ? 'selected' : ''}>Bình thường</option>
+              <option value="win" ${mode === 'win' ? 'selected' : ''}>Ép thắng</option>
+              <option value="lose" ${mode === 'lose' ? 'selected' : ''}>Ép thua</option>
+            </select>
+          </td>
+          <td><button class="ok" onclick="saveUser('${esc(u)}')">Save</button></td>
+        </tr>
+      `;
+    }).join('') : '<tr><td colspan="5" class="muted">Chưa có người chơi.</td></tr>';
+
+    const deps = memoryDB.deposits || [];
+    document.getElementById('depositsBody').innerHTML = deps.length ? deps.map((d, i) => `
+      <tr>
+        <td>${esc(d.user)}</td>
+        <td>${Number(d.amount || 0).toLocaleString('vi-VN')}đ</td>
+        <td><span class="badge">${esc(d.status || 'pending')}</span></td>
+        <td>
+          ${d.status === 'pending' ? `
+            <button class="ok" onclick="decideDeposit(${i}, true)">Duyệt &amp; cộng tiền</button>
+            <button class="bad" onclick="decideDeposit(${i}, false)">Từ chối</button>
+          ` : '-'}
+        </td>
+      </tr>
+    `).join('') : '<tr><td colspan="4" class="muted">Chưa có đơn nạp.</td></tr>';
+
+    const wds = memoryDB.withdraws || [];
+    document.getElementById('withdrawsBody').innerHTML = wds.length ? wds.map((w, i) => `
+      <tr>
+        <td>${esc(w.user)}</td>
+        <td>${Number(w.amount || 0).toLocaleString('vi-VN')}đ</td>
+        <td class="muted">${esc(w.bank || '-')}</td>
+        <td><span class="badge">${esc(w.status || 'pending')}</span></td>
+        <td>
+          ${w.status === 'pending' ? `
+            <button class="ok" onclick="decideWithdraw(${i}, true)">Duyệt rút</button>
+            <button class="bad" onclick="decideWithdraw(${i}, false)">Hoàn tiền</button>
+          ` : '-'}
+        </td>
+      </tr>
+    `).join('') : '<tr><td colspan="5" class="muted">Chưa có đơn rút.</td></tr>';
+  }
+
+  window.saveUser = async function(u) {
+    const next = structuredClone(memoryDB);
+    if (!next.users[u]) return;
+    const balEl = document.getElementById('bal_' + u);
+    const modeEl = document.getElementById('mode_' + u);
+    next.users[u].balance = Number(balEl ? balEl.value : next.users[u].balance) || 0;
+    next.users[u].forceMode = modeEl ? modeEl.value : 'normal';
+    await saveDB(next);
+    render();
+  };
+
+  window.decideDeposit = async function(idx, approve) {
+    const next = structuredClone(memoryDB);
+    const item = next.deposits[idx];
+    if (!item || item.status !== 'pending') return;
+    item.status = approve ? 'approved' : 'rejected';
+    if (approve && next.users[item.user]) {
+      next.users[item.user].balance = Number(next.users[item.user].balance || 0) + Number(item.amount || 0);
+    }
+    await saveDB(next);
+    render();
+  };
+
+  window.decideWithdraw = async function(idx, approve) {
+    const next = structuredClone(memoryDB);
+    const item = next.withdraws[idx];
+    if (!item || item.status !== 'pending') return;
+    item.status = approve ? 'approved' : 'rejected';
+    if (!approve && next.users[item.user]) {
+      next.users[item.user].balance = Number(next.users[item.user].balance || 0) + Number(item.amount || 0);
+    }
+    await saveDB(next);
+    render();
+  };
+
+  function unlock() {
+    const pin = document.getElementById('pinInput').value.trim();
+    if (pin !== ADMIN_PIN) {
+      document.getElementById('pinMsg').textContent = 'Sai PIN (mặc định: 2026).';
+      return;
+    }
+    sessionStorage.setItem('ks_admin_ok', '1');
+    document.getElementById('lockBox').classList.add('hidden');
+    document.getElementById('appBox').classList.remove('hidden');
+    render();
+    pullCloudDB();
+  }
+
+  document.getElementById('unlockBtn').addEventListener('click', unlock);
+  document.getElementById('refreshBtn').addEventListener('click', pullCloudDB);
+  document.getElementById('lockBtn').addEventListener('click', () => {
+    sessionStorage.removeItem('ks_admin_ok');
+    document.getElementById('appBox').classList.add('hidden');
+    document.getElementById('lockBox').classList.remove('hidden');
+  });
+
+  if (bc) {
+    bc.onmessage = (ev) => {
+      if (ev.data && ev.data.type === 'db_updated' && ev.data.db) {
+        memoryDB = ev.data.db;
+        render();
+      }
+    };
+  }
+
+  if (sessionStorage.getItem('ks_admin_ok') === '1') {
+    document.getElementById('lockBox').classList.add('hidden');
+    document.getElementById('appBox').classList.remove('hidden');
+  }
+
+  render();
+  pullCloudDB();
+  setInterval(pullCloudDB, 2500);
+</script>
+</body>
+</html>

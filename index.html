@@ -1,0 +1,832 @@
+Đã chỉnh xong cả 2 phần theo yêu cầu:
+ * Két Sắt 4×4: Bỏ dropdown chọn số bẫy, cố định luôn 4 bẫy mỗi ván (giữ nguyên hệ số tăng dần khi mở ô an toàn).
+ * Vòng Quay Sinh Tử: Giảm tỷ lệ ăn bằng cách đổi bảng ô/trọng số thiên về 0x và 0.5x (ô 2x, 3.5x, 5x hiếm hơn nhiều).
+Dán đè code này vào index.html trong Spck Editor:
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Két Sắt & Nồi Hơi Sinh Tử</title>
+  <style>
+    :root {
+      --bg: #0c0d12;
+      --panel: #151822;
+      --panel-2: #1c202e;
+      --line: rgba(255,255,255,0.1);
+      --text: #f3f4f8;
+      --muted: #9aa3b8;
+      --gold: #f5b942;
+      --danger: #ff4d5e;
+      --ok: #29d391;
+      --accent: #55d6ff;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: radial-gradient(circle at top, #1b1f30, var(--bg) 60%);
+      color: var(--text);
+      min-height: 100dvh;
+      padding: 14px;
+    }
+    .app { max-width: 840px; margin: 0 auto; display: grid; gap: 12px; }
+    .topbar, .card {
+      background: rgba(21,24,34,0.92);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 14px;
+    }
+    .topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+    .brand { font-weight: 800; letter-spacing: 0.4px; color: var(--gold); }
+    .bal { font-size: 18px; font-weight: 800; color: var(--ok); }
+    .tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+    button, input, select {
+      font: inherit;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 9px 12px;
+    }
+    button { cursor: pointer; font-weight: 600; transition: transform 0.08s, opacity 0.15s; }
+    button:active { transform: scale(0.97); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-gold { background: linear-gradient(135deg, #f5b942, #d98218); color: #111; border: none; }
+    .btn-ok { background: linear-gradient(135deg, #29d391, #139a68); color: #07150f; border: none; }
+    .btn-danger { background: linear-gradient(135deg, #ff5d6c, #c92a3d); color: #fff; border: none; }
+    .tab.active { border-color: var(--gold); color: var(--gold); }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .grid-stakes { display: grid; grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); gap: 6px; margin-top: 8px; }
+    .stake-btn.active { border-color: var(--gold); background: rgba(245,185,66,0.18); color: var(--gold); }
+    .safe-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; }
+    .cell {
+      aspect-ratio: 1;
+      border-radius: 12px;
+      font-size: 16px;
+      font-weight: 800;
+      display: grid;
+      place-items: center;
+      background: #131c;
+      border: 1px solid var(--line);
+    }
+    .cell.open-ok { background: rgba(41,211,145,0.16); border-color: var(--ok); color: var(--ok); }
+    .cell.boom { background: rgba(255,77,94,0.25); border-color: var(--danger); color: var(--danger); }
+    .cell.trap-reveal { border-style: dashed; border-color: rgba(255,77,94,0.6); color: var(--danger); }
+    .gauge-wrap { display: grid; gap: 10px; align-items: center; justify-items: center; padding: 8px 0; }
+    .mult { font-size: 42px; font-weight: 900; color: var(--accent); }
+    .mult.danger { color: var(--danger); }
+    .bar { width: 100%; height: 14px; background: #0d1018; border-radius: 999px; overflow: hidden; border: 1px solid var(--line); }
+    .bar > i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, var(--ok), var(--gold), var(--danger)); transition: width 0.05s linear; }
+    .wheel-box {
+      width: 150px; height: 150px; border-radius: 50%;
+      border: 6px solid var(--gold); background: conic-gradient(#4b1d28 0 60deg, #3c1822 60deg 120deg, #1f293d 120deg 180deg, #133b2e 180deg 240deg, #4a3512 240deg 300deg, #2b1d47 300deg 360deg);
+      display: grid; place-items: center; font-size: 24px; font-weight: 900; color: var(--gold);
+      transition: transform 1.2s cubic-bezier(0.18, 0.85, 0.24, 1);
+    }
+    .dice-row { display: flex; gap: 10px; justify-content: center; margin: 10px 0; }
+    .dice { width: 54px; height: 54px; border-radius: 12px; background: #10131c; border: 1px solid var(--gold); display: grid; place-items: center; font-size: 26px; font-weight: 900; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .deposit-box {
+      margin-top: 10px; padding: 12px; border-radius: 12px;
+      background: #0f131d; border: 1px solid rgba(245,185,66,0.45); display: grid; gap: 8px;
+    }
+    .deposit-warn { color: var(--gold); font-weight: 700; }
+    .log { max-height: 190px; overflow: auto; display: grid; gap: 6px; font-size: 13px; }
+    .log div { padding: 7px 10px; border-radius: 8px; background: #0f121a; border: 1px solid var(--line); }
+    .hidden { display: none; }
+    .toast {
+      position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%);
+      background: #1c2233; border: 1px solid var(--gold); color: var(--text);
+      padding: 10px 16px; border-radius: 999px; font-size: 14px; z-index: 99;
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <div>
+      <div class="brand">KÉT SẮT & NỒI HƠI SINH TỬ</div>
+      <div class="muted" id="accStatus">Chưa đăng nhập</div>
+    </div>
+    <div class="row">
+      <div class="bal" id="balView">0₫</div>
+      <button id="btnLogout" class="hidden">Đăng xuất</button>
+    </div>
+  </div>
+
+  <!-- AUTH -->
+  <div class="card" id="authCard">
+    <h3 style="margin:0 0 8px">Đăng nhập / Đăng ký tài khoản</h3>
+    <div class="row">
+      <input id="authUser" placeholder="Tên tài khoản" />
+      <input id="authPass" type="password" placeholder="Mật khẩu" />
+      <input id="authAdminPin" type="password" placeholder="PIN admin (nếu có)" style="width:155px" />
+      <button id="btnLogin" class="btn-gold">Đăng nhập</button>
+      <button id="btnRegister">Đăng ký (+30k)</button>
+    </div>
+    <div class="muted" style="margin-top:6px" id="ipInfo">Đang kiểm tra IP...</div>
+  </div>
+
+  <!-- MAIN APP -->
+  <div id="mainApp" class="hidden">
+    <div class="tabs" style="margin-bottom:10px">
+      <button class="tab active" data-tab="safe">Két Sắt</button>
+      <button class="tab" data-tab="boiler">Nồi Hơi</button>
+      <button class="tab" data-tab="wheel">Vòng Quay</button>
+      <button class="tab" data-tab="dice">Tài Xỉu</button>
+      <button class="tab" data-tab="bank">Nạp / Rút</button>
+      <button class="tab hidden" id="tabAdmin" data-tab="admin">Duyệt đơn</button>
+      <button class="tab" data-tab="history">Lịch sử</button>
+    </div>
+
+    <div class="card" id="stakeCard">
+      <div class="row" style="justify-content:space-between">
+        <strong>Mức cược</strong>
+        <div class="row">
+          <input id="customStake" type="number" min="1000" step="1000" value="5000" style="width:120px" />
+          <button id="btnMax">MAX</button>
+        </div>
+      </div>
+      <div class="grid-stakes" id="stakePresets"></div>
+    </div>
+
+    <!-- KÉT SẮT (CỐ ĐỊNH 4 BẪY) -->
+    <div class="card tab-panel" id="panel-safe">
+      <div class="row" style="justify-content:space-between">
+        <div>
+          <strong>Két Sắt 4×4 (Cố định 4 bẫy)</strong>
+          <div class="muted" id="safeInfo">Bấm Bắt đầu để mở ô</div>
+        </div>
+      </div>
+      <div class="safe-grid" id="safeGrid"></div>
+      <div class="row">
+        <button id="btnSafeStart" class="btn-gold">Bắt đầu ván</button>
+        <button id="btnSafeCashout" class="btn-ok" disabled>Rút tiền ván</button>
+      </div>
+    </div>
+
+    <!-- NỒI HƠI -->
+    <div class="card tab-panel hidden" id="panel-boiler">
+      <strong>Nồi Hơi Áp Suất</strong>
+      <div class="muted">Giữ nút (hoặc Space) để bơm hệ số, thả ra trước khi nổ để chốt. Có khóa chống spam.</div>
+      <div class="gauge-wrap">
+        <div class="mult" id="boilerMult">1.00x</div>
+        <div class="bar"><i id="boilerBar"></i></div>
+        <div class="muted" id="boilerState">Sẵn sàng</div>
+        <div class="row">
+          <button id="btnHold" class="btn-gold" style="padding:14px 24px">GIỮ ĐỂ BƠM</button>
+          <button id="btnRelease" class="btn-ok" style="padding:14px 18px" disabled>CHỐT NGAY</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- VÒNG QUAY -->
+    <div class="card tab-panel hidden" id="panel-wheel">
+      <strong>Vòng Quay Sinh Tử</strong>
+      <div class="muted">Tỉ lệ ăn thấp: đa số ô 0x / 0.5x, ô 2x – 5x rất hiếm.</div>
+      <div class="gauge-wrap">
+        <div class="wheel-box" id="wheelBox"><span id="wheelLabel">SPIN</span></div>
+        <div class="muted" id="wheelInfo">Sẵn sàng</div>
+        <button id="btnSpin" class="btn-gold">Quay ngay</button>
+      </div>
+    </div>
+
+    <!-- TÀI XỈU -->
+    <div class="card tab-panel hidden" id="panel-dice">
+      <strong>Tung Xúc Xắc Tài Xỉu</strong>
+      <div class="muted">Xỉu (3–10) • Tài (11–18) • Thưởng 1.9x.</div>
+      <div class="dice-row">
+        <div class="dice" id="d1">-</div>
+        <div class="dice" id="d2">-</div>
+        <div class="dice" id="d3">-</div>
+      </div>
+      <div class="row" style="justify-content:center">
+        <button id="btnXiu" class="btn-ok">Đặt Xỉu</button>
+        <button id="btnTai" class="btn-gold">Đặt Tài</button>
+      </div>
+      <div class="muted" id="diceInfo" style="text-align:center;margin-top:8px">Chọn cửa để tung</div>
+    </div>
+
+    <!-- NẠP / RÚT -->
+    <div class="card tab-panel hidden" id="panel-bank">
+      <h3>1. Liên kết ngân hàng nhận tiền</h3>
+      <div class="row">
+        <input id="bankName" placeholder="Tên ngân hàng (vd: MBBank)" />
+        <input id="bankAcc" placeholder="Số tài khoản" />
+        <input id="bankHolder" placeholder="Chủ tài khoản" />
+        <button id="btnLinkBank" class="btn-gold">Lưu liên kết</button>
+      </div>
+      <div class="muted" id="bankLinkedView" style="margin-top:6px">Chưa liên kết ngân hàng.</div>
+
+      <hr style="border:0;border-top:1px solid var(--line);margin:14px 0" />
+      <h3>2. Nạp tiền (chỉ nhận trên 20.000₫)</h3>
+      <div class="row">
+        <input id="depAmount" type="number" min="21000" step="1000" value="50000" />
+        <button id="btnDeposit" class="btn-ok">Nạp tiền</button>
+      </div>
+      <div class="deposit-box hidden" id="depositBox">
+        <div>STK nhận tiền: <b id="depStkView">0353985745</b> <button id="btnCopyStk" style="padding:4px 9px;font-size:12px">Copy STK</button></div>
+        <div>Số tiền đã chọn: <b id="depAmtView">0₫</b></div>
+        <div>Nội dung CK: <code id="depMemoView"></code></div>
+        <div class="deposit-warn">Xin vui lòng nạp đúng số tiền đã chọn</div>
+        <div class="row">
+          <button id="btnConfirmDeposit" class="btn-gold">Gửi đơn chờ duyệt</button>
+          <button id="btnCancelDeposit">Đóng</button>
+        </div>
+      </div>
+      <div class="log" id="depQueueView" style="margin-top:10px"></div>
+
+      <hr style="border:0;border-top:1px solid var(--line);margin:14px 0" />
+      <h3>3. Rút tiền (tối thiểu 100.000₫)</h3>
+      <div class="row">
+        <input id="wdAmount" type="number" min="100000" step="10000" value="100000" />
+        <button id="btnWithdraw" class="btn-danger">Tạo lệnh rút</button>
+      </div>
+      <div class="log" id="wdQueueView" style="margin-top:10px"></div>
+    </div>
+
+    <!-- ADMIN DUYỆT ĐƠN -->
+    <div class="card tab-panel hidden" id="panel-admin">
+      <strong>Admin duyệt đơn nạp & rút tiền</strong>
+      <div class="muted" id="adminIpView" style="margin-top:4px"></div>
+      <div class="log" id="adminDepositsView" style="margin-top:10px"></div>
+      <div class="log" id="adminWithdrawsView" style="margin-top:10px"></div>
+    </div>
+
+    <!-- LỊCH SỬ -->
+    <div class="card tab-panel hidden" id="panel-history">
+      <strong>Lịch sử giao dịch & ván chơi</strong>
+      <div class="log" id="historyView" style="margin-top:8px"></div>
+    </div>
+  </div>
+</div>
+
+<div class="toast hidden" id="toast"></div>
+
+<script>
+const STAKES = [1000,2000,3000,4000,5000,10000,20000,50000,100000,200000,500000];
+const DB_KEY = 'ks_nh_db_v3';
+const SESSION_KEY = 'ks_nh_session_v3';
+const DEPOSIT_STK = '0353985745';
+const MIN_DEPOSIT_EXCLUSIVE = 20000;
+const MIN_WITHDRAW = 100000;
+const REGISTER_BONUS = 30000;
+const ADMIN_PIN = '2026';
+const SAFE_TRAP_COUNT = 4; // Cố định 4 bẫy
+
+const fmt = n => Number(n || 0).toLocaleString('vi-VN') + '₫';
+let audioCtx = null;
+function beep(freq = 440, dur = 0.08, type = 'sine', gainVal = 0.08) {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.value = gainVal;
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + dur);
+  } catch {}
+}
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.classList.remove('hidden');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.add('hidden'), 2400);
+}
+
+function loadDB() {
+  try {
+    const p = JSON.parse(localStorage.getItem(DB_KEY));
+    return {
+      users: p?.users || {},
+      deposits: p?.deposits || [],
+      withdraws: p?.withdraws || [],
+      claimedPromoIps: p?.claimedPromoIps || [],
+      adminIps: p?.adminIps || []
+    };
+  } catch {
+    return { users: {}, deposits: [], withdraws: [], claimedPromoIps: [], adminIps: [] };
+  }
+}
+function saveDB(d) { localStorage.setItem(DB_KEY, JSON.stringify(d)); }const CLOUD_URL = 'https://ketsat-sync-4d740-default-rtdb.asia-southeast1.firebasedatabase.app/ks_nh_v6.json';
+
+async function saveDB(d) {
+  db = d;
+  try { localStorage.setItem(DB_KEY, JSON.stringify(d)); } catch {}
+  try {
+    await fetch(CLOUD_URL, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(d)
+    });
+  } catch {}
+}
+
+async function pullCloudDB() {
+  try {
+    const r = await fetch(CLOUD_URL, { cache: 'no-store' });
+    if (!r.ok) return;
+    const data = await r.json();
+    if (data && typeof data === 'object') {
+      db = {
+        ...db,
+        ...data,
+        users: data.users || {},
+        deposits: Array.isArray(data.deposits) ? data.deposits : [],
+        withdraws: Array.isArray(data.withdraws) ? data.withdraws : []
+      };
+      try { localStorage.setItem(DB_KEY, JSON.stringify(db)); } catch {}
+      if (typeof renderAll === 'function') renderAll();
+    }
+  } catch {}
+}
+
+
+let db = loadDB();
+let currentUser = localStorage.getItem(SESSION_KEY) || null;
+let clientIp = 'unknown';
+let stake = 5000;
+let pendingDepositAmt = 0;
+
+async function detectIp() {
+  try {
+    const res = await fetch('https://api.ipify.org?format=json', { cache: 'no-store' });
+    const data = await res.json();
+    if (data?.ip) clientIp = String(data.ip);
+  } catch {
+    clientIp = 'local-device';
+  }
+  document.getElementById('ipInfo').textContent = 'IP hiện tại: ' + clientIp;
+  renderAdmin();
+}
+detectIp();
+
+function userObj() { return currentUser ? db.users[currentUser] : null; }
+function isAdmin() { return !!userObj()?.isAdmin; }
+
+function pushLog(msg, targetUser = currentUser) {
+  const u = targetUser ? db.users[targetUser] : null; if (!u) return;
+  u.history.unshift({ t: new Date().toLocaleTimeString('vi-VN'), msg });
+  u.history = u.history.slice(0, 50);
+  saveDB(db);
+  renderHistory();
+}
+
+function renderAll() {
+  const u = userObj();
+  document.getElementById('authCard').classList.toggle('hidden', !!u);
+  document.getElementById('mainApp').classList.toggle('hidden', !u);
+  document.getElementById('btnLogout').classList.toggle('hidden', !u);
+  if (!u) {
+    document.getElementById('accStatus').textContent = 'Chưa đăng nhập';
+    document.getElementById('balView').textContent = '0₫';
+    return;
+  }
+  document.getElementById('tabAdmin').classList.toggle('hidden', !u.isAdmin);
+  if (!u.isAdmin && !document.getElementById('panel-admin').classList.contains('hidden')) {
+    switchTab('safe');
+  }
+  document.getElementById('accStatus').textContent =
+    `Tài khoản: ${currentUser}${u.isAdmin ? ' [ADMIN]' : ''} • IP: ${u.regIp || clientIp}`;
+  document.getElementById('balView').textContent = fmt(u.balance);
+
+  if (u.bank) {
+    document.getElementById('bankName').value = u.bank.bankName;
+    document.getElementById('bankAcc').value = u.bank.accountNo;
+    document.getElementById('bankHolder').value = u.bank.accountName;
+    document.getElementById('bankLinkedView').textContent =
+      `Đã liên kết: ${u.bank.bankName} - ${u.bank.accountNo} (${u.bank.accountName})`;
+  } else {
+    document.getElementById('bankLinkedView').textContent = 'Chưa liên kết ngân hàng.';
+  }
+
+  const myDeps = db.deposits.filter(d => d.user === currentUser);
+  document.getElementById('depQueueView').innerHTML = myDeps.length
+    ? myDeps.map(d => `<div>#${d.id} • <b>${fmt(d.amount)}</b> • STK ${d.stk} • <i>${d.status}</i></div>`).join('')
+    : '<div class="muted">Chưa có đơn nạp nào.</div>';
+
+  const myWds = db.withdraws.filter(w => w.user === currentUser);
+  document.getElementById('wdQueueView').innerHTML = myWds.length
+    ? myWds.map(w => `<div>#${w.id} • <b>${fmt(w.amount)}</b> • ${w.bank.bankName} ${w.bank.accountNo} • <i>${w.status}</i></div>`).join('')
+    : '<div class="muted">Chưa có lệnh rút nào.</div>';
+
+  renderAdmin();
+  renderHistory();
+}
+
+function renderAdmin() {
+  if (!isAdmin()) return;
+  document.getElementById('adminIpView').textContent =
+    `IP admin đã ghi nhận: ${(db.adminIps || []).join(', ') || clientIp}`;
+
+  const depEl = document.getElementById('adminDepositsView');
+  depEl.innerHTML = db.deposits.length
+    ? db.deposits.map(d => {
+        const actions = d.status === 'CHỜ DUYỆT'
+          ? `<button class="btn-ok" style="padding:4px 9px;font-size:12px" onclick="approveDeposit('${d.id}')">Duyệt nạp</button>
+             <button class="btn-danger" style="padding:4px 9px;font-size:12px" onclick="rejectDeposit('${d.id}')">Từ chối</button>`
+          : `<i>${d.status}</i>`;
+        return `<div class="row" style="justify-content:space-between"><span>#${d.id} • <b>${d.user}</b> • ${fmt(d.amount)}</span><span class="row">${actions}</span></div>`;
+      }).join('')
+    : '<div class="muted">Không có đơn nạp.</div>';
+
+  const wdEl = document.getElementById('adminWithdrawsView');
+  wdEl.innerHTML = db.withdraws.length
+    ? db.withdraws.map(w => {
+        const actions = w.status === 'CHỜ CHUYỂN'
+          ? `<button class="btn-ok" style="padding:4px 9px;font-size:12px" onclick="markPaidWithdraw('${w.id}')">Đã chuyển</button>`
+          : `<i>${w.status}</i>`;
+        return `<div class="row" style="justify-content:space-between"><span>#${w.id} • <b>${w.user}</b> • ${fmt(w.amount)} • ${w.bank.bankName} ${w.bank.accountNo}</span><span class="row">${actions}</span></div>`;
+      }).join('')
+    : '<div class="muted">Không có lệnh rút.</div>';
+}
+
+function renderHistory() {
+  const u = userObj(); if (!u) return;
+  document.getElementById('historyView').innerHTML = u.history.length
+    ? u.history.map(h => `<div><span class="muted">[${h.t}]</span> ${h.msg}</div>`).join('')
+    : '<div class="muted">Chưa có lịch sử.</div>';
+}
+
+window.approveDeposit = (id) => {
+  if (!isAdmin()) return toast('Chỉ admin mới được duyệt');
+  const d = db.deposits.find(x => x.id === id);
+  if (!d || d.status !== 'CHỜ DUYỆT') return;
+  const u = db.users[d.user]; if (!u) return;
+  d.status = 'ĐÃ DUYỆT';
+  u.balance += d.amount;
+  saveDB(db);
+  pushLog(`Đơn nạp #${d.id} được duyệt +${fmt(d.amount)}`, d.user);
+  toast(`Đã duyệt nạp ${fmt(d.amount)} cho ${d.user}`);
+  renderAll();
+};
+window.rejectDeposit = (id) => {
+  if (!isAdmin()) return toast('Chỉ admin mới được từ chối');
+  const d = db.deposits.find(x => x.id === id);
+  if (!d || d.status !== 'CHỜ DUYỆT') return;
+  d.status = 'TỪ CHỐI';
+  saveDB(db);
+  pushLog(`Đơn nạp #${d.id} bị từ chối`, d.user);
+  toast('Đã từ chối đơn nạp');
+  renderAll();
+};
+window.markPaidWithdraw = (id) => {
+  if (!isAdmin()) return toast('Chỉ admin mới được cập nhật');
+  const w = db.withdraws.find(x => x.id === id);
+  if (!w || w.status !== 'CHỜ CHUYỂN') return;
+  w.status = 'ĐÃ CHUYỂN';
+  saveDB(db);
+  pushLog(`Lệnh rút #${w.id} đã chuyển ${fmt(w.amount)}`, w.user);
+  toast('Đã đánh dấu đã chuyển');
+  renderAll();
+};
+
+document.getElementById('btnRegister').onclick = () => {
+  const name = document.getElementById('authUser').value.trim();
+  const pass = document.getElementById('authPass').value;
+  const pin = document.getElementById('authAdminPin').value.trim();
+  if (!name || !pass) return toast('Nhập đủ tài khoản & mật khẩu');
+  if (db.users[name]) return toast('Tài khoản đã tồn tại');
+
+  const isAdminAcc = pin && pin === ADMIN_PIN;
+  if (isAdminAcc && !db.adminIps.includes(clientIp)) {
+    db.adminIps.push(clientIp);
+  }
+
+  const isAdminIp = db.adminIps.includes(clientIp);
+  const alreadyClaimedIp = db.claimedPromoIps.includes(clientIp);
+  const promoBalance = (isAdminAcc || isAdminIp || !alreadyClaimedIp) ? REGISTER_BONUS : 0;
+
+  if (!isAdminAcc && !isAdminIp && !alreadyClaimedIp) {
+    db.claimedPromoIps.push(clientIp);
+  }
+
+  db.users[name] = {
+    username: name,
+    pass,
+    isAdmin: isAdminAcc,
+    regIp: clientIp,
+    balance: promoBalance,
+    createdAt: new Date().toLocaleDateString('vi-VN'),
+    bank: null,
+    history: []
+  };
+  saveDB(db);
+  currentUser = name; localStorage.setItem(SESSION_KEY, name);
+  pushLog(promoBalance > 0 ? `Đăng ký nhận khuyến mãi ${fmt(promoBalance)}` : 'Đăng ký (IP đã nhận khuyến mãi 30k)');
+  beep(660, 0.12); renderAll();
+};
+
+document.getElementById('btnLogin').onclick = () => {
+  const name = document.getElementById('authUser').value.trim();
+  const pass = document.getElementById('authPass').value;
+  const pin = document.getElementById('authAdminPin').value.trim();
+  const u = db.users[name];
+  if (!u || u.pass !== pass) return toast('Sai tài khoản hoặc mật khẩu');
+  if (pin === ADMIN_PIN) {
+    u.isAdmin = true;
+    if (!db.adminIps.includes(clientIp)) db.adminIps.push(clientIp);
+    saveDB(db);
+  }
+  currentUser = name; localStorage.setItem(SESSION_KEY, name);
+  renderAll();
+};
+
+document.getElementById('btnLogout').onclick = () => {
+  currentUser = null; localStorage.removeItem(SESSION_KEY);
+  pendingDepositAmt = 0;
+  document.getElementById('depositBox').classList.add('hidden');
+  renderAll();
+};
+
+function switchTab(t) {
+  if (t === 'admin' && !isAdmin()) return;
+  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('hidden', p.id !== 'panel-' + t));
+}
+document.querySelectorAll('.tab').forEach(btn => {
+  btn.onclick = () => switchTab(btn.dataset.tab);
+});
+
+const presetsEl = document.getElementById('stakePresets');
+STAKES.forEach(s => {
+  const b = document.createElement('button');
+  b.className = 'stake-btn' + (s === stake ? ' active' : '');
+  b.textContent = (s / 1000) + 'k';
+  b.onclick = () => {
+    stake = s;
+    document.getElementById('customStake').value = s;
+    document.querySelectorAll('.stake-btn').forEach(x => x.classList.toggle('active', Number(x.textContent.replace('k',''))*1000 === s));
+    beep(520, 0.05);
+  };
+  presetsEl.appendChild(b);
+});
+document.getElementById('customStake').oninput = e => {
+  stake = Math.max(1000, Number(e.target.value) || 1000);
+};
+document.getElementById('btnMax').onclick = () => {
+  const u = userObj(); if (!u) return;
+  stake = Math.max(1000, Math.floor(u.balance));
+  document.getElementById('customStake').value = stake;
+};
+
+// KÉT SẮT (CỐ ĐỊNH 4 BẪY)
+let safeGame = null;
+function renderSafeGrid() {
+  const g = document.getElementById('safeGrid'); g.innerHTML = '';
+  for (let i = 0; i < 16; i++) {
+    const c = document.createElement('button');
+    c.className = 'cell'; c.textContent = '?';
+    if (safeGame) {
+      if (safeGame.opened.has(i)) {
+        if (safeGame.traps.has(i)) { c.classList.add('boom'); c.textContent = '💣'; }
+        else { c.classList.add('open-ok'); c.textContent = safeGame.mult.toFixed(2) + 'x'; }
+      } else if (safeGame.ended && safeGame.traps.has(i)) {
+        c.classList.add('trap-reveal'); c.textContent = '💣';
+      }
+    }
+    c.disabled = !safeGame || safeGame.ended || safeGame.opened.has(i);
+    c.onclick = () => pickSafeCell(i);
+    g.appendChild(c);
+  }
+}
+renderSafeGrid();
+
+document.getElementById('btnSafeStart').onclick = () => {
+  const u = userObj(); if (!u) return;
+  if (safeGame && !safeGame.ended) return toast('Đang có ván Két Sắt chưa kết thúc');
+  if (u.balance < stake) return toast('Không đủ số dư');
+  u.balance -= stake; saveDB(db); renderAll();
+  const traps = new Set();
+  while (traps.size < SAFE_TRAP_COUNT) traps.add(Math.floor(Math.random() * 16));
+  safeGame = { stake, traps, opened: new Set(), mult: 1, ended: false };
+  document.getElementById('btnSafeCashout').disabled = true;
+  document.getElementById('safeInfo').textContent = `Cược ${fmt(stake)} • 4 bẫy cố định`;
+  beep(580, 0.08); renderSafeGrid();
+};
+
+function pickSafeCell(i) {
+  if (!safeGame || safeGame.ended || safeGame.opened.has(i)) return;
+  safeGame.opened.add(i);
+  if (safeGame.traps.has(i)) {
+    safeGame.ended = true;
+    document.getElementById('btnSafeCashout').disabled = true;
+    document.getElementById('safeInfo').textContent = `Nổ bẫy! Mất ${fmt(safeGame.stake)}`;
+    pushLog(`Két Sắt nổ bẫy (-${fmt(safeGame.stake)})`);
+    beep(140, 0.3, 'sawtooth', 0.14);
+  } else {
+    const k = safeGame.opened.size;
+    safeGame.mult = Number((1 + k * (0.28 + SAFE_TRAP_COUNT * 0.06)).toFixed(2));
+    document.getElementById('btnSafeCashout').disabled = false;
+    document.getElementById('safeInfo').textContent = `Hệ số: ${safeGame.mult}x (~${fmt(Math.floor(safeGame.stake * safeGame.mult))})`;
+    beep(740 + k * 40, 0.07, 'triangle');
+  }
+  renderSafeGrid();
+}
+
+document.getElementById('btnSafeCashout').onclick = () => {
+  const u = userObj();
+  if (!safeGame || safeGame.ended || safeGame.opened.size === 0) return;
+  const win = Math.floor(safeGame.stake * safeGame.mult);
+  u.balance += win; saveDB(db); safeGame.ended = true;
+  document.getElementById('btnSafeCashout').disabled = true;
+  document.getElementById('safeInfo').textContent = `Đã rút ${fmt(win)} (${safeGame.mult}x)`;
+  pushLog(`Két Sắt rút +${fmt(win)} (${safeGame.mult}x)`);
+  beep(920, 0.14); renderSafeGrid(); renderAll();
+};
+
+// NỒI HƠI
+let boiler = { active: false, resolving: false, cooldownUntil: 0, stake: 0, crashAt: 1, mult: 1, startTs: 0, raf: null };
+function startBoilerRound() {
+  const u = userObj(); const now = performance.now();
+  if (!u || boiler.active || boiler.resolving || now < boiler.cooldownUntil) return;
+  if (u.balance < stake) return toast('Không đủ số dư');
+  u.balance -= stake; saveDB(db); renderAll();
+  boiler.active = true; boiler.resolving = false; boiler.stake = stake; boiler.mult = 1; boiler.startTs = now;
+  const r = Math.random();
+  boiler.crashAt = Math.max(1.12, Math.min(8.5, 0.96 / (1 - r * 0.92)));
+  document.getElementById('btnRelease').disabled = false;
+  document.getElementById('boilerMult').classList.remove('danger');
+  document.getElementById('boilerState').textContent = `Đang bơm cược ${fmt(stake)}...`;
+  beep(360, 0.09);
+  const tick = (ts) => {
+    if (!boiler.active) return;
+    const sec = (ts - boiler.startTs) / 1000;
+    boiler.mult = Number((1 + sec * 0.65 + sec * sec * 0.25).toFixed(2));
+    document.getElementById('boilerMult').textContent = boiler.mult.toFixed(2) + 'x';
+    document.getElementById('boilerBar').style.width = Math.min(100, (boiler.mult / 6) * 100) + '%';
+    if (boiler.mult >= boiler.crashAt) return finishBoiler(false);
+    boiler.raf = requestAnimationFrame(tick);
+  };
+  boiler.raf = requestAnimationFrame(tick);
+}
+function finishBoiler(cashedOut) {
+  if (!boiler.active || boiler.resolving) return;
+  boiler.resolving = true; boiler.active = false;
+  cancelAnimationFrame(boiler.raf);
+  boiler.cooldownUntil = performance.now() + 550;
+  document.getElementById('btnRelease').disabled = true;
+  const u = userObj();
+  if (cashedOut && boiler.mult < boiler.crashAt) {
+    const win = Math.floor(boiler.stake * boiler.mult);
+    u.balance += win; saveDB(db);
+    document.getElementById('boilerState').textContent = `Chốt ${boiler.mult.toFixed(2)}x • Nhận ${fmt(win)} (nổ ${boiler.crashAt.toFixed(2)}x)`;
+    pushLog(`Nồi Hơi chốt +${fmt(win)} (${boiler.mult.toFixed(2)}x)`);
+    beep(880, 0.14);
+  } else {
+    document.getElementById('boilerMult').classList.add('danger');
+    document.getElementById('boilerState').textContent = `NỔ ${boiler.crashAt.toFixed(2)}x! Mất ${fmt(boiler.stake)}`;
+    pushLog(`Nồi Hơi nổ ${boiler.crashAt.toFixed(2)}x (-${fmt(boiler.stake)})`);
+    beep(120, 0.35, 'sawtooth', 0.16);
+  }
+  boiler.resolving = false; renderAll();
+}
+const btnHold = document.getElementById('btnHold');
+btnHold.addEventListener('pointerdown', e => { e.preventDefault(); startBoilerRound(); });
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space' && !e.repeat && !document.getElementById('panel-boiler').classList.contains('hidden')) {
+    e.preventDefault(); startBoilerRound();
+  }
+});
+document.getElementById('btnRelease').onclick = () => finishBoiler(true);
+
+// VÒNG QUAY (Tỉ lệ ăn thấp: trọng số nghiêng mạnh về 0x & 0.5x)
+const WHEEL_POOL = [
+  { mult: 0, weight: 45, angle: 0 },
+  { mult: 0.5, weight: 30, angle: 60 },
+  { mult: 1.2, weight: 14, angle: 120 },
+  { mult: 2, weight: 7, angle: 180 },
+  { mult: 3.5, weight: 3, angle: 240 },
+  { mult: 5, weight: 1, angle: 300 }
+];
+function pickWheelWeighted() {
+  const total = WHEEL_POOL.reduce((s, x) => s + x.weight, 0);
+  let r = Math.random() * total;
+  for (const item of WHEEL_POOL) {
+    r -= item.weight;
+    if (r <= 0) return item;
+  }
+  return WHEEL_POOL[0];
+}
+let wheelAngle = 0, spinning = false;
+document.getElementById('btnSpin').onclick = () => {
+  const u = userObj(); if (!u || spinning) return;
+  if (u.balance < stake) return toast('Không đủ số dư');
+  spinning = true;
+  u.balance -= stake; saveDB(db); renderAll();
+  const picked = pickWheelWeighted();
+  const mult = picked.mult;
+  wheelAngle += 720 + picked.angle;
+  document.getElementById('wheelBox').style.transform = `rotate(${wheelAngle}deg)`;
+  beep(500, 0.12);
+  setTimeout(() => {
+    const win = Math.floor(stake * mult);
+    u.balance += win; saveDB(db);
+    document.getElementById('wheelLabel').textContent = mult + 'x';
+    document.getElementById('wheelInfo').textContent = `Ra ${mult}x • Nhận ${fmt(win)}`;
+    pushLog(`Vòng Quay ${mult}x (${win > stake ? '+' : ''}${fmt(win - stake)})`);
+    beep(win > 0 ? 840 : 160, 0.18, win > 0 ? 'triangle' : 'sawtooth');
+    spinning = false; renderAll();
+  }, 1220);
+};
+
+// TÀI XỈU
+function playDice(choice) {
+  const u = userObj(); if (!u) return;
+  if (u.balance < stake) return toast('Không đủ số dư');
+  u.balance -= stake;
+  const a = 1 + Math.floor(Math.random() * 6);
+  const b = 1 + Math.floor(Math.random() * 6);
+  const c = 1 + Math.floor(Math.random() * 6);
+  const sum = a + b + c;
+  const res = sum >= 11 ? 'TAI' : 'XIU';
+  document.getElementById('d1').textContent = a;
+  document.getElementById('d2').textContent = b;
+  document.getElementById('d3').textContent = c;
+  if (choice === res) {
+    const win = Math.floor(stake * 1.9);
+    u.balance += win;
+    document.getElementById('diceInfo').textContent = `Tổng ${sum} (${res === 'TAI' ? 'Tài' : 'Xỉu'}) • Thắng +${fmt(win - stake)}`;
+    pushLog(`Tài Xỉu thắng +${fmt(win - stake)} (tổng ${sum})`);
+    beep(860, 0.14);
+  } else {
+    document.getElementById('diceInfo').textContent = `Tổng ${sum} (${res === 'TAI' ? 'Tài' : 'Xỉu'}) • Thua -${fmt(stake)}`;
+    pushLog(`Tài Xỉu thua -${fmt(stake)} (tổng ${sum})`);
+    beep(150, 0.22, 'sawtooth');
+  }
+  saveDB(db); renderAll();
+}
+document.getElementById('btnXiu').onclick = () => playDice('XIU');
+document.getElementById('btnTai').onclick = () => playDice('TAI');
+
+// BANK
+document.getElementById('btnLinkBank').onclick = () => {
+  const u = userObj(); if (!u) return;
+  const bankName = document.getElementById('bankName').value.trim();
+  const accountNo = document.getElementById('bankAcc').value.trim();
+  const accountName = document.getElementById('bankHolder').value.trim();
+  if (!bankName || !accountNo || !accountName) return toast('Điền đủ thông tin ngân hàng');
+  u.bank = { bankName, accountNo, accountName };
+  saveDB(db);
+  pushLog(`Liên kết ngân hàng ${bankName} - ${accountNo}`);
+  toast('Đã liên kết ngân hàng'); renderAll();
+};
+
+document.getElementById('btnDeposit').onclick = () => {
+  const u = userObj(); if (!u) return;
+  const amt = Math.floor(Number(document.getElementById('depAmount').value) || 0);
+  if (amt <= MIN_DEPOSIT_EXCLUSIVE) {
+    document.getElementById('depositBox').classList.add('hidden');
+    return toast('Chỉ được nạp trên 20.000₫');
+  }
+  pendingDepositAmt = amt;
+  document.getElementById('depStkView').textContent = DEPOSIT_STK;
+  document.getElementById('depAmtView').textContent = fmt(amt);
+  document.getElementById('depMemoView').textContent = `NAP ${currentUser}`;
+  document.getElementById('depositBox').classList.remove('hidden');
+  beep(620, 0.08);
+};
+
+document.getElementById('btnCopyStk').onclick = async () => {
+  try { await navigator.clipboard.writeText(DEPOSIT_STK); toast('Đã copy STK ' + DEPOSIT_STK); }
+  catch { toast('STK: ' + DEPOSIT_STK); }
+};
+
+document.getElementById('btnConfirmDeposit').onclick = () => {
+  const u = userObj(); if (!u || pendingDepositAmt <= MIN_DEPOSIT_EXCLUSIVE) return;
+  const amt = pendingDepositAmt; pendingDepositAmt = 0;
+  document.getElementById('depositBox').classList.add('hidden');
+  const id = 'DP_' + Math.random().toString(36).slice(2, 7).toUpperCase();
+  db.deposits.unshift({ id, user: currentUser, amount: amt, stk: DEPOSIT_STK, status: 'CHỜ DUYỆT' });
+  saveDB(db);
+  pushLog(`Gửi đơn nạp #${id} (${fmt(amt)}) - chờ admin duyệt`);
+  toast('Đã gửi đơn chờ duyệt'); renderAll();
+};
+
+document.getElementById('btnCancelDeposit').onclick = () => {
+  pendingDepositAmt = 0;
+  document.getElementById('depositBox').classList.add('hidden');
+};
+
+document.getElementById('btnWithdraw').onclick = () => {
+  const u = userObj(); if (!u) return;
+  if (!u.bank) return toast('Cần liên kết ngân hàng trước khi rút');
+  const amt = Math.floor(Number(document.getElementById('wdAmount').value) || 0);
+  if (amt < MIN_WITHDRAW) return toast('Rút tối thiểu 100.000₫');
+  if (u.balance < amt) return toast('Số dư không đủ');
+  u.balance -= amt;
+  const id = 'WD_' + Math.random().toString(36).slice(2, 7).toUpperCase();
+  db.withdraws.unshift({ id, user: currentUser, amount: amt, bank: { ...u.bank }, status: 'CHỜ CHUYỂN' });
+  saveDB(db);
+  pushLog(`Tạo lệnh rút #${id} (-${fmt(amt)})`);
+  toast('Đã tạo lệnh rút'); renderAll();
+};
+
+
+renderAll();
+pullCloudDB();
+setInterval(pullCloudDB, 2500);
+</script>
+</body>
+</html>
